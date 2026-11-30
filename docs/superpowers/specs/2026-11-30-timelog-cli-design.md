@@ -73,7 +73,8 @@ Report file format. Codes are referenced by their human-readable number (`TaskNo
    - the date is valid
    - every code resolves to a task
    - minutes are greater than 0
-   - every code that requires a comment has one
+
+   Comments may be empty (decided 2026-11-30): TimeLog accepts an empty comment even on codes flagged `AdditionalTextIsRequired`, and the UI shows it as no comment.
 2. Fetch the day's approval status. If it isn't `Open`, refuse and exit non-zero.
 3. Fetch the existing entries and print a plan: the entries that will be removed, the entries that will be added, and the before and after totals.
    - With `--dry-run`, stop here.

@@ -29,27 +29,25 @@ func invalidCalendarDateRejected(date: String) {
 }
 
 @Test func allProblemsReportedAtOnce() {
-    let result = validate(report("2026-11-30", [
+    let result = validate(report("2026-13-01", [
         ReportEntry(code: "9999", minutes: 30, comment: "x"),
         ReportEntry(code: "0310", minutes: 0, comment: "x"),
-        ReportEntry(code: "0310", minutes: 15, comment: nil),
     ]), codes: [maintenance])
     guard case .failure(let errors) = result else {
         Issue.record("expected failure"); return
     }
     #expect(errors.problems.count == 3)
-    #expect(errors.problems[0].contains("entry 1") && errors.problems[0].contains("9999"))
-    #expect(errors.problems[1].contains("entry 2") && errors.problems[1].contains("minutes"))
-    #expect(errors.problems[2].contains("entry 3") && errors.problems[2].contains("comment"))
+    #expect(errors.problems[0].contains("date"))
+    #expect(errors.problems[1].contains("entry 1") && errors.problems[1].contains("9999"))
+    #expect(errors.problems[2].contains("entry 2") && errors.problems[2].contains("minutes"))
 }
 
-@Test func whitespaceCommentCountsAsMissing() {
-    let result = validate(report("2026-11-30", [ReportEntry(code: "0310", minutes: 15, comment: "  ")]),
+@Test(arguments: [nil, "", "  "] as [String?])
+func missingCommentAllowedEvenWhenFlaggedRequired(comment: String?) throws {
+    // TimeLog accepts empty comments on codes flagged AdditionalTextIsRequired.
+    let result = validate(report("2026-11-30", [ReportEntry(code: "0310", minutes: 15, comment: comment)]),
                           codes: [maintenance])
-    guard case .failure(let errors) = result else {
-        Issue.record("expected failure"); return
-    }
-    #expect(errors.problems.count == 1)
+    #expect(try result.get().1.first?.comment == "")
 }
 
 @Test func codeIsTrimmed() throws {

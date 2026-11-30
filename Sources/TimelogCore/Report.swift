@@ -48,16 +48,12 @@ public func validate(_ report: Report, codes: [Code]) -> Result<(Day, [ResolvedE
             problems.append("\(label): unknown code '\(codeString)' — see `timelog codes`")
             continue
         }
-        var ok = true
-        if e.minutes <= 0 {
+        // No comment check: TimeLog accepts empty comments even on codes flagged as requiring one.
+        guard e.minutes > 0 else {
             problems.append("\(label): minutes must be greater than 0 (got \(e.minutes))")
-            ok = false
+            continue
         }
-        if code.commentRequired && comment.isEmpty {
-            problems.append("\(label): code \(code.code) requires a comment")
-            ok = false
-        }
-        if ok { resolved.append(ResolvedEntry(code: code, minutes: e.minutes, comment: comment)) }
+        resolved.append(ResolvedEntry(code: code, minutes: e.minutes, comment: comment))
     }
 
     if let day, problems.isEmpty { return .success((day, resolved)) }
