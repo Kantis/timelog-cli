@@ -51,8 +51,10 @@ public enum Requests {
                 query: [("searchText", text), ("$page", String(page)), ("$pagesize", "500"), ("$expand", "project")])
     }
 
-    public static func entries(_ c: Config, day: Day) -> URLRequest {
-        request(c, "time-tracking-item/get-by-date", query: [("startDate", day.string), ("endDate", day.string)])
+    public static func entries(_ c: Config, day: Day, page: Int = 1) -> URLRequest {
+        request(c, "time-tracking-item/get-by-date",
+                query: [("startDate", day.string), ("endDate", day.string),
+                        ("$page", String(page)), ("$pagesize", "500")])
     }
 
     public static func status(_ c: Config, userID: Int, day: Day) -> URLRequest {
@@ -149,8 +151,12 @@ public enum Decode {
         return (codes, pages)
     }
 
-    public static func entries(_ data: Data) throws -> [Entry] {
-        try entities(object(data)).map { p in
+    public static func entries(_ data: Data) throws -> [Entry] { try entriesPage(data).entries }
+
+    public static func entriesPage(_ data: Data) throws -> (entries: [Entry], totalPages: Int) {
+        let o = try object(data)
+        let pages = int((o["Properties"] as? [String: Any])?["TotalPage"]) ?? 1
+        let entries = try entities(o).map { p in
             Entry(registrationID: try require(int(p["TimeRegistrationID"]), "TimeRegistrationID"),
                   taskID: int(p["TaskID"]) ?? 0,
                   code: string(p["TaskNo"]),
@@ -159,6 +165,7 @@ public enum Decode {
                   minutes: try require(int(p["Minutes"]), "Minutes"),
                   comment: string(p["Comment"]))
         }
+        return (entries, pages)
     }
 
     public static func status(_ data: Data, day: Day) throws -> String {
@@ -200,7 +207,16 @@ public struct HTTPTimelogAPI: TimelogAPI {
     let config: Config
     let session: URLSession
 
-    public init(config: Config, session: URLSession = .shared) {
+    /// No response cache: a stale copy of a day could make `replace` miss entries,
+    /// and employer data shouldn't be written to ~/Library/Caches.
+    public static func makeSession() -> URLSession {
+        let c = URLSessionConfiguration.ephemeral
+        c.urlCache = nil
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: c)
+    }
+
+    public init(config: Config, session: URLSession = HTTPTimelogAPI.makeSession()) {
         self.config = config
         self.session = session
     }
@@ -221,7 +237,14 @@ public struct HTTPTimelogAPI: TimelogAPI {
     }
 
     public func entries(on day: Day) async throws -> [Entry] {
-        try Decode.entries(await send(Requests.entries(config, day: day)))
+        var all: [Entry] = []
+        var page = 1
+        while true {
+            let result = try Decode.entriesPage(await send(Requests.entries(config, day: day, page: page)))
+            all += result.entries
+            if page >= result.totalPages { return all }
+            page += 1
+        }
     }
 
     public func approvalStatus(userID: Int, day: Day) async throws -> String {

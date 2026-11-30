@@ -49,7 +49,7 @@ private func tempTokenFile(_ contents: String) throws -> URL {
 
 @Test func entriesRequestURL() {
     let r = Requests.entries(config, day: day)
-    #expect(r.url!.absoluteString == "\(base)/time-tracking-item/get-by-date?startDate=2026-11-30&endDate=2026-11-30")
+    #expect(r.url!.absoluteString == "\(base)/time-tracking-item/get-by-date?startDate=2026-11-30&endDate=2026-11-30&$page=1&$pagesize=500")
     #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
     #expect(r.value(forHTTPHeaderField: "Accept") == "application/json")
 }
@@ -204,4 +204,49 @@ private func response(_ status: Int, _ contentType: String) -> HTTPURLResponse {
      "Project":{"ProjectID":48,"Name":"Betala Senare","No":"P25.0009"}}}]}
     """#
     #expect(try Decode.codes(Data(json.utf8)).codes.first?.project == "Betala Senare")
+}
+
+// MARK: Final review fixes
+
+final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> String)?
+    nonisolated(unsafe) static var requested: [String] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.requested.append(request.url!.absoluteString)
+        let body = Self.handler!(request)
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["Content-Type": "application/json; charset=utf-8"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+private func entryJSON(_ id: Int) -> String {
+    #"{"Properties":{"TimeRegistrationID":\#(id),"TaskID":309,"TaskNo":"0310","TaskName":"M","ProjectName":"P","Minutes":15,"Comment":""}}"#
+}
+
+@Test func entriesFollowsPages() async throws {
+    StubProtocol.requested = []
+    StubProtocol.handler = { r in
+        let page = r.url!.absoluteString.contains("$page=2") ? 2 : 1
+        return #"{"Properties":{"TotalRecord":"2","TotalPage":"2","PageNumber":"\#(page)"},"Entities":[\#(entryJSON(page))]}"#
+    }
+    let cfg = URLSessionConfiguration.ephemeral
+    cfg.protocolClasses = [StubProtocol.self]
+    let api = HTTPTimelogAPI(config: config, session: URLSession(configuration: cfg))
+
+    let entries = try await api.entries(on: day)
+
+    #expect(entries.map(\.registrationID) == [1, 2])
+    #expect(StubProtocol.requested.allSatisfy { $0.contains("$pagesize=500") })
+}
+
+@Test func defaultSessionDoesNotCacheResponses() {
+    let session = HTTPTimelogAPI.makeSession()
+    #expect(session.configuration.urlCache == nil)
+    #expect(session.configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
 }

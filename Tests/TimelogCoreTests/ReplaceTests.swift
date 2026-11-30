@@ -69,7 +69,31 @@ private func isDelete(_ s: String) -> Bool { s.hasPrefix("delete") }
     await #expect(throws: (any Error).self) { try await execute(plan, api: api) }
 
     #expect(api.entriesByDay[day]! == [entryA, entryB])
-    #expect(api.calls.filter(isDelete) == ["delete \(plan.add[0].id)"])
+    #expect(api.calls.filter(isDelete).contains("delete \(plan.add[0].id)"))
+}
+
+@Test func rollbackOfUnstoredCreateIsClean() async throws {
+    let api = dayWithAB()
+    api.failCreateAfter = 1
+    let plan = try await makePlan(api: api, day: day, entries: report)
+
+    do {
+        try await execute(plan, api: api)
+        Issue.record("expected failure")
+    } catch {
+        #expect(error is FakeFailure, "got \(error)")
+    }
+    #expect(api.entriesByDay[day]! == [entryA, entryB])
+}
+
+@Test func rollsBackCreateThatFailedAfterStoring() async throws {
+    let api = dayWithAB()
+    api.createStoresThenFails = 1
+    let plan = try await makePlan(api: api, day: day, entries: report)
+
+    await #expect(throws: (any Error).self) { try await execute(plan, api: api) }
+
+    #expect(api.entriesByDay[day]! == [entryA, entryB])
 }
 
 @Test func deleteFailureReportsRemaining() async throws {

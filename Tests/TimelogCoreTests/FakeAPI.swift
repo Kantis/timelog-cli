@@ -17,6 +17,7 @@ final class FakeAPI: TimelogAPI, @unchecked Sendable {
     var guids: [Int: UUID] = [:]                   // registrationID → GUID
     var failCreateAfter: Int?                      // throw on the (n+1)th create
     var failDeleteOf: Set<UUID> = []
+    var createStoresThenFails: Int?                // the (n+1)th create stores the entry, then throws (e.g. timeout)
     private(set) var calls: [String] = []
 
     private var creates = 0
@@ -68,6 +69,7 @@ final class FakeAPI: TimelogAPI, @unchecked Sendable {
             if let n = failCreateAfter, creates >= n {
                 throw FakeFailure(description: "create failed")
             }
+            let storeThenFail = createStoresThenFails == creates
             creates += 1
             nextRegistrationID += 1
             let code = knownCodes[r.taskID]
@@ -75,6 +77,7 @@ final class FakeAPI: TimelogAPI, @unchecked Sendable {
                               taskName: code?.name ?? "", projectName: "", minutes: r.minutes, comment: r.comment)
             entriesByDay[r.day, default: []].append(entry)
             guids[nextRegistrationID] = r.id
+            if storeThenFail { throw FakeFailure(description: "timed out") }
         }
     }
 
@@ -83,7 +86,8 @@ final class FakeAPI: TimelogAPI, @unchecked Sendable {
         try lock.withLock {
             if failDeleteOf.contains(guid) { throw FakeFailure(description: "delete failed") }
             guard let id = guids.first(where: { $0.value == guid })?.key else {
-                throw FakeFailure(description: "no registration with guid \(guid)")
+                // The real API answers 500 (not 404) for an unknown GUID.
+                throw TimelogError.http(status: 500, message: "Unknown error occur in system, please contact system administrator.")
             }
             guids[id] = nil
             for (day, list) in entriesByDay { entriesByDay[day] = list.filter { $0.registrationID != id } }

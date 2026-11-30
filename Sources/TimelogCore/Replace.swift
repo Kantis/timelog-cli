@@ -38,6 +38,19 @@ public func execute(_ plan: ReplacePlan, api: TimelogAPI) async throws {
             for c in created.reversed() {
                 do { try await api.delete(guid: c.id) } catch { rollbackFailures.append("\(c.id): \(error)") }
             }
+            // The failed create may still have been stored (e.g. a timeout after the server saved it).
+            // Re-read the day and delete any new entry carrying one of our IDs. (Deleting an unknown
+            // ID can't be used as a probe: TimeLog answers 500, not 404.)
+            do {
+                let ours = Set(plan.add.map(\.id))
+                let original = Set(plan.remove.map(\.registrationID))
+                for e in try await api.entries(on: plan.day) where !original.contains(e.registrationID) {
+                    let guid = try await api.registrationGUID(registrationID: e.registrationID)
+                    if ours.contains(guid) { try await api.delete(guid: guid) }
+                }
+            } catch {
+                rollbackFailures.append("checking \(plan.day) for a partially created entry: \(error)")
+            }
             guard rollbackFailures.isEmpty else {
                 throw TimelogError.partial(
                     "creating an entry failed (\(error)) and rolling back failed for: "
