@@ -48,7 +48,7 @@ public enum Requests {
 
     public static func searchCodes(_ c: Config, text: String, page: Int) -> URLRequest {
         request(c, "task/search-for-time-tracking",
-                query: [("searchText", text), ("$page", String(page)), ("$pagesize", "500")])
+                query: [("searchText", text), ("$page", String(page)), ("$pagesize", "500"), ("$expand", "project")])
     }
 
     public static func entries(_ c: Config, day: Day) -> URLRequest {
@@ -109,9 +109,8 @@ public enum Decode {
     }
 
     private static func entities(_ o: [String: Any]) throws -> [[String: Any]] {
-        guard let list = o["Entities"] as? [[String: Any]] else {
-            throw DecodeError(description: "unexpected response from TimeLog (no Entities)")
-        }
+        // TimeLog omits Entities entirely when a list is empty.
+        guard let list = o["Entities"] as? [[String: Any]] else { return [] }
         return list.map { $0["Properties"] as? [String: Any] ?? [:] }
     }
 
@@ -144,7 +143,8 @@ public enum Decode {
                  parent: string(p["ParentFullName"]),
                  projectId: int(p["ProjectID"]) ?? 0,
                  commentRequired: (p["AdditionalTextIsRequired"] as? Bool) ?? false,
-                 favourite: (p["IsFavourite"] as? Bool) ?? false)
+                 favourite: (p["IsFavourite"] as? Bool) ?? false,
+                 project: string((p["Project"] as? [String: Any])?["Name"]))
         }
         return (codes, pages)
     }

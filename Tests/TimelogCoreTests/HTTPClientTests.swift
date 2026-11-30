@@ -184,3 +184,24 @@ private func response(_ status: Int, _ contentType: String) -> HTTPURLResponse {
     try checkResponse(data: Data("null".utf8), response: response(200, "application/json; charset=utf-8"))
     try checkResponse(data: Data(), response: response(200, ""))
 }
+
+// MARK: Found during the end-to-end check
+
+@Test func decodeEmptyDayHasNoEntities() throws {
+    let json = #"{"Properties":{"TotalRecord":"0","TotalPage":"0","PageNumber":"1"},"Links":[]}"#
+    #expect(try Decode.entries(Data(json.utf8)) == [])
+    #expect(try Decode.codes(Data(json.utf8)).codes == [])
+}
+
+@Test func searchRequestExpandsProject() {
+    #expect(Requests.searchCodes(config, text: "0", page: 1).url!.absoluteString.contains("$expand=project"))
+}
+
+@Test func decodeCodesIncludesProjectName() throws {
+    let json = #"""
+    {"Properties":{"TotalPage":"1"},"Entities":[{"Properties":{"TaskID":309,"Name":"Förvaltning/Maintenance",
+     "No":"0310","ProjectID":48,"ParentFullName":"","IsFavourite":true,"AdditionalTextIsRequired":true,
+     "Project":{"ProjectID":48,"Name":"Betala Senare","No":"P25.0009"}}}]}
+    """#
+    #expect(try Decode.codes(Data(json.utf8)).codes.first?.project == "Betala Senare")
+}

@@ -51,8 +51,10 @@ public struct Code: Equatable, Codable, Sendable {
     public let projectId: Int
     public let commentRequired: Bool
     public let favourite: Bool
+    /// Project name; many codes share a task name across projects.
+    public let project: String
     public init(taskId: Int, code: String, name: String, parent: String,
-                projectId: Int, commentRequired: Bool, favourite: Bool) {
+                projectId: Int, commentRequired: Bool, favourite: Bool, project: String = "") {
         self.taskId = taskId
         self.code = code
         self.name = name
@@ -60,6 +62,7 @@ public struct Code: Equatable, Codable, Sendable {
         self.projectId = projectId
         self.commentRequired = commentRequired
         self.favourite = favourite
+        self.project = project
     }
 }
 
